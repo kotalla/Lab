@@ -59,13 +59,13 @@ jobs:
 
       - name: Export mutation report
         if: always()
-        run: uv run mutmut export-html
+        run: uv run mutmut export-cicd-stats
 
       - name: Upload mutation report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: mutation-testing-report
-          path: html/
+          path: mutants/mutmut-cicd-stats.json
           if-no-files-found: warn
           retention-days: 14
