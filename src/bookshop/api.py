@@ -131,9 +131,7 @@ def create_app(params: Params | None = None) -> FastAPI:
         )
 
     @app.exception_handler(RequestValidationError)
-    async def request_validation(
-        request: Request, exc: RequestValidationError
-    ) -> JSONResponse:
+    async def request_validation(request: Request, exc: RequestValidationError) -> JSONResponse:
         if any(error.get("type") == "json_invalid" for error in exc.errors()):
             return JSONResponse(
                 status_code=400,

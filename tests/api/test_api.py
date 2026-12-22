@@ -31,7 +31,7 @@ def test_get_specific_book(client):
 
 
 def test_create_order_and_check_stock(client):
-    
+
     stock_before = client.get("/api/books/1").json()["stock"]
 
     body = {"customer": CUSTOMER, "items": [{"book_id": 1, "qty": 2}]}
@@ -191,7 +191,6 @@ def test_create_order_exceeding_stock(client):
     assert response.status_code == 409
 
 
-
 @pytest.mark.negative
 def test_invalid_json_body_returns_400(client):
     response = client.post(
@@ -232,7 +231,6 @@ def test_return_order_restores_stock(client):
     assert response.status_code == 200
     assert response.json()["status"] == "RETURNED"
     assert client.get("/api/books/1").json()["stock"] == stock_before
-
 
 
 def test_cancel_new_order_restores_stock(client):

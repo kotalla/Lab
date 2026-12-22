@@ -67,22 +67,19 @@ def test_bulk_percent_exact(params):
 
 
 def test_promo_valid(params):
-    assert pricing.promo_applies(
-        params.promo_code, Decimal(params.promo_min + 500), params
-    ) is True
+    assert pricing.promo_applies(params.promo_code, Decimal(params.promo_min + 500), params) is True
 
 
 def test_promo_valid_case_insensitive_and_trimmed(params):
-    assert pricing.promo_applies(
-        f"  {params.promo_code.lower()}  ", Decimal(params.promo_min), params
-    ) is True
+    assert (
+        pricing.promo_applies(f"  {params.promo_code.lower()}  ", Decimal(params.promo_min), params)
+        is True
+    )
 
 
 def test_promo_below_min(params):
     with pytest.raises(RuleViolation):
-        pricing.promo_applies(
-            params.promo_code, Decimal(params.promo_min - 1), params
-        )
+        pricing.promo_applies(params.promo_code, Decimal(params.promo_min - 1), params)
 
 
 def test_promo_empty_string_is_same_as_absence(params):
@@ -98,9 +95,7 @@ def test_discount_percent_no_promo(params):
         params.gold_pct + params.bulk_pct,
         params.max_discount_pct,
     )
-    assert pricing.discount_percent(
-        "gold", params.bulk_qty, False, params
-    ) == expected
+    assert pricing.discount_percent("gold", params.bulk_qty, False, params) == expected
 
 
 def test_discount_percent_with_promo(params):
@@ -108,9 +103,7 @@ def test_discount_percent_with_promo(params):
         params.gold_pct + params.bulk_pct + params.promo_pct,
         params.max_discount_pct,
     )
-    assert pricing.discount_percent(
-        "gold", params.bulk_qty, True, params
-    ) == expected
+    assert pricing.discount_percent("gold", params.bulk_qty, True, params) == expected
 
 
 def test_discount_amount_rounds_half_kopeck_up():
@@ -122,9 +115,9 @@ def test_discount_amount_rounding_int():
 
 
 def test_delivery_courier_free_at_boundary(params):
-    assert pricing.delivery_cost(
-        Decimal(params.free_delivery_from), "courier", params
-    ) == Decimal("0.00")
+    assert pricing.delivery_cost(Decimal(params.free_delivery_from), "courier", params) == Decimal(
+        "0.00"
+    )
 
 
 def test_delivery_courier_paid_below_boundary(params):
@@ -159,9 +152,7 @@ def test_items_count():
 
 
 def test_calculate_rejects_qty_above_maximum(params):
-    lines = [
-        Line(book_id=1, price=Decimal("250"), qty=params.max_qty + 1)
-    ]
+    lines = [Line(book_id=1, price=Decimal("250"), qty=params.max_qty + 1)]
     with pytest.raises(RuleViolation, match="Количество одной книги"):
         pricing.calculate(lines, params)
 

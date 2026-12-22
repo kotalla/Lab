@@ -19,9 +19,7 @@ from bookshop.pricing import Line, RuleViolation
 def test_free_delivery_boundary(params, offset, free):
     goods_total = Decimal(params.free_delivery_from) + offset
     expected_cost = (
-        Decimal("0.00")
-        if free
-        else Decimal(params.delivery_fee).quantize(Decimal("0.01"))
+        Decimal("0.00") if free else Decimal(params.delivery_fee).quantize(Decimal("0.01"))
     )
     assert pricing.delivery_cost(goods_total, "courier", params) == expected_cost
 

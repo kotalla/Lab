@@ -20,10 +20,7 @@ def test_cancel_order_with_dialog(page: Page):
     """Сценарий 5: создание заказа и последующая отмена через диалог."""
     catalog = CatalogPage(page).open()
     catalog.set_book_qty("Евгений Онегин", 1)
-    catalog.fill_customer(
-        name="Иван Иванов",
-        email="ivan@example.ru"
-    )
+    catalog.fill_customer(name="Иван Иванов", email="ivan@example.ru")
     catalog.calculate()
     catalog.submit_order()
     order_page = OrderPage(page)

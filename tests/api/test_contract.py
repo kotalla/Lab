@@ -10,6 +10,7 @@ app = create_app(params)
 
 schema = schemathesis.openapi.from_asgi("/openapi.json", app)
 
+
 @schema.parametrize()
 @settings(max_examples=10, derandomize=True)
 def test_api_matches_schema(case):
