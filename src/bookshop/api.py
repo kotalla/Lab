@@ -11,8 +11,11 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import FastAPI, Query, Request, Response
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from bookshop import __version__
 from bookshop.catalog import Book, OutOfStock
@@ -110,6 +113,33 @@ def create_app(params: Params | None = None) -> FastAPI:
     )
     shop = Shop(params)
     app.state.shop = shop
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_exception(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        # Starlette выбирает первый совпавший маршрут при OPTIONS и может вернуть
+        # неполный Allow для пути, где одновременно объявлены GET и POST.
+        if exc.status_code == 405 and request.url.path == "/api/orders":
+            return JSONResponse(
+                status_code=405,
+                content={"detail": "Method Not Allowed"},
+                headers={"Allow": "GET, POST"},
+            )
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": exc.detail},
+            headers=exc.headers,
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def request_validation(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        if any(error.get("type") == "json_invalid" for error in exc.errors()):
+            return JSONResponse(
+                status_code=400,
+                content={"detail": "Тело запроса должно содержать корректный JSON"},
+            )
+        return await request_validation_exception_handler(request, exc)
 
     @app.exception_handler(RuleViolation)
     async def rule_violation(_: Request, exc: RuleViolation) -> JSONResponse:

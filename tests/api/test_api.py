@@ -141,8 +141,8 @@ def test_get_unknown_order_is_404(client):
 def test_create_order_with_invalid_book_id(client):
     body = {"customer": CUSTOMER, "items": [{"book_id": 99999, "qty": 1}]}
     response = client.post("/api/orders", json=body)
-    # Попробуй принять 404, если книга не найдена, или 422
-    assert response.status_code in [404, 422]
+    # R-15: если указанной книги нет в каталоге, API возвращает 404.
+    assert response.status_code == 404
 
 
 @pytest.mark.negative
@@ -185,17 +185,68 @@ def test_cancel_delivered_order(client):
 @pytest.mark.negative
 def test_create_order_exceeding_stock(client):
     """Заказ количества, превышающего остаток на складе. Эндпоинт: POST /api/orders"""
-    # Сначала узнаем реальный остаток
-    stock = client.get("/api/books/1").json()["stock"]
-    body = {"customer": CUSTOMER, "items": [{"book_id": 1, "qty": stock + 1}]}
+    # У книги 7 остаток меньше MAX_QTY в варианте 1, поэтому qty=stock+1
+    # проходит проверку количества и должен завершиться именно конфликтом склада.
+    stock = client.get("/api/books/7").json()["stock"]
+    body = {"customer": CUSTOMER, "items": [{"book_id": 7, "qty": stock + 1}]}
 
     response = client.post("/api/orders", json=body)
-    assert response.status_code == 409 or response.status_code == 422
+    assert response.status_code == 409
+
 
 
 @pytest.mark.negative
-@pytest.mark.xfail(strict=True, reason="Issue #4: Invalid book_id вызывает 500 вместо 404")
-def test_create_order_with_invalid_book_id(client):
-    body = {"customer": CUSTOMER, "items": [{"book_id": 99999, "qty": 1}]}
-    response = client.post("/api/orders", json=body)
-    assert response.status_code in [404, 422]
+def test_invalid_json_body_returns_400(client):
+    response = client.post(
+        "/api/orders",
+        content="{not valid json",
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 400
+
+
+def test_cancel_paid_order_restores_stock(client):
+    stock_before = client.get("/api/books/1").json()["stock"]
+    order = client.post(
+        "/api/orders",
+        json={"customer": CUSTOMER, "items": [{"book_id": 1, "qty": 2}]},
+    ).json()
+    client.post(f"/api/orders/{order['id']}/pay")
+
+    response = client.post(f"/api/orders/{order['id']}/cancel")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "CANCELLED"
+    assert client.get("/api/books/1").json()["stock"] == stock_before
+
+
+def test_return_order_restores_stock(client):
+    stock_before = client.get("/api/books/1").json()["stock"]
+    order = client.post(
+        "/api/orders",
+        json={"customer": CUSTOMER, "items": [{"book_id": 1, "qty": 2}]},
+    ).json()
+    client.post(f"/api/orders/{order['id']}/pay")
+    client.post(f"/api/orders/{order['id']}/ship")
+    client.post(f"/api/orders/{order['id']}/deliver")
+
+    response = client.post(f"/api/orders/{order['id']}/return")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "RETURNED"
+    assert client.get("/api/books/1").json()["stock"] == stock_before
+
+
+
+def test_cancel_new_order_restores_stock(client):
+    stock_before = client.get("/api/books/1").json()["stock"]
+    order = client.post(
+        "/api/orders",
+        json={"customer": CUSTOMER, "items": [{"book_id": 1, "qty": 2}]},
+    ).json()
+
+    response = client.post(f"/api/orders/{order['id']}/cancel")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "CANCELLED"
+    assert client.get("/api/books/1").json()["stock"] == stock_before

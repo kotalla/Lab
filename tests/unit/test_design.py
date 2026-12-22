@@ -8,156 +8,68 @@ from bookshop import pricing
 from bookshop.pricing import Line, RuleViolation
 
 
-# BVA: доставка
 @pytest.mark.parametrize(
-    ("goods_total", "expected_cost"),
+    ("offset", "free"),
     [
-        pytest.param(
-            Decimal("2999.99"),
-            Decimal("299.00"),
-            marks=pytest.mark.tc("TC-002"),
-            id="paid",
-        ),
-        pytest.param(
-            Decimal("2000.00"),
-            Decimal("0.00"),
-            marks=pytest.mark.tc("TC-001"),
-            id="free",
-        ),
-        pytest.param(
-            Decimal("3000.01"),
-            Decimal("0.00"),
-            marks=pytest.mark.tc("TC-003"),
-            id="above",
-        ),
+        pytest.param(Decimal("-0.01"), False, marks=pytest.mark.tc("TC-002"), id="paid"),
+        pytest.param(Decimal("0.00"), True, marks=pytest.mark.tc("TC-001"), id="free"),
+        pytest.param(Decimal("0.01"), True, marks=pytest.mark.tc("TC-003"), id="above"),
     ],
 )
-def test_free_delivery_boundary(params, goods_total, expected_cost):
-    assert (
-        pricing.delivery_cost(
-            goods_total,
-            "courier",
-            params,
-        )
-        == expected_cost
+def test_free_delivery_boundary(params, offset, free):
+    goods_total = Decimal(params.free_delivery_from) + offset
+    expected_cost = (
+        Decimal("0.00")
+        if free
+        else Decimal(params.delivery_fee).quantize(Decimal("0.01"))
     )
+    assert pricing.delivery_cost(goods_total, "courier", params) == expected_cost
 
 
-# DT: таблица решений по скидкам
 @pytest.mark.parametrize(
-    ("loyalty", "bulk", "promo", "expected_pct"),
+    ("loyalty", "bulk", "promo"),
     [
-        pytest.param(
-            "gold",
-            True,
-            True,
-            27,
-            marks=[
-                pytest.mark.tc("TC-004"),
-                pytest.mark.xfail(
-                    strict=True,
-                    reason="Issue #2: скидка превышает максимальный лимит",
-                ),
-            ],
-            id="dt_gold_all",
-        ),
-        pytest.param(
-            "none",
-            False,
-            True,
-            15,
-            marks=pytest.mark.tc("TC-005"),
-            id="dt_none_promo",
-        ),
-        pytest.param(
-            "silver",
-            False,
-            True,
-            19,
-            marks=pytest.mark.tc("TC-010"),
-            id="dt_silver_promo",
-        ),
-        pytest.param(
-            "silver",
-            True,
-            False,
-            12,
-            marks=pytest.mark.tc("TC-011"),
-            id="dt_silver_bulk",
-        ),
-        pytest.param(
-            "gold",
-            True,
-            False,
-            17,
-            marks=pytest.mark.tc("TC-012"),
-            id="dt_gold_bulk",
-        ),
+        pytest.param("gold", True, True, marks=pytest.mark.tc("TC-004"), id="dt_gold_all"),
+        pytest.param("none", False, True, marks=pytest.mark.tc("TC-005"), id="dt_none_promo"),
+        pytest.param("silver", False, True, marks=pytest.mark.tc("TC-010"), id="dt_silver_promo"),
+        pytest.param("silver", True, False, marks=pytest.mark.tc("TC-011"), id="dt_silver_bulk"),
+        pytest.param("gold", True, False, marks=pytest.mark.tc("TC-012"), id="dt_gold_bulk"),
     ],
 )
-def test_discount_decision_table(
-    params,
-    loyalty,
-    bulk,
-    promo,
-    expected_pct,
-):
+def test_discount_decision_table(params, loyalty, bulk, promo):
     count = params.bulk_qty if bulk else 1
+    base = {
+        "none": 0,
+        "silver": params.silver_pct,
+        "gold": params.gold_pct,
+    }[loyalty]
+    expected = base
+    if bulk:
+        expected += params.bulk_pct
+    if promo:
+        expected += params.promo_pct
+    expected = min(expected, params.max_discount_pct)
 
-    result = pricing.discount_percent(
-        loyalty,
-        count,
-        promo,
-        params,
-    )
-
-    assert result == expected_pct
+    result = pricing.discount_percent(loyalty, count, promo, params)
+    assert result == expected
 
 
-# EP: классы промокодов
 @pytest.mark.parametrize(
     ("promo", "expected"),
     [
-        pytest.param(
-            "WRONG",
-            RuleViolation,
-            marks=pytest.mark.tc("TC-003"),
-            id="ep_unknown",
-        ),
-        pytest.param(
-            "   ",
-            False,
-            marks=pytest.mark.tc("TC-018"),
-            id="ep_empty",
-        ),
-        pytest.param(
-            None,
-            False,
-            marks=pytest.mark.tc("TC-016"),
-            id="ep_none",
-        ),
+        pytest.param("WRONG", RuleViolation, marks=pytest.mark.tc("TC-003"), id="ep_unknown"),
+        pytest.param("   ", False, marks=pytest.mark.tc("TC-018"), id="ep_empty"),
+        pytest.param(None, False, marks=pytest.mark.tc("TC-016"), id="ep_none"),
     ],
 )
 def test_promo_equivalence_classes(params, promo, expected):
     if expected == RuleViolation:
         with pytest.raises(RuleViolation):
-            pricing.promo_applies(
-                promo,
-                Decimal("2000"),
-                params,
-            )
+            pricing.promo_applies(promo, Decimal(params.promo_min), params)
     else:
-        assert (
-            pricing.promo_applies(
-                promo,
-                Decimal("2000"),
-                params,
-            )
-            is expected
-        )
+        assert pricing.promo_applies(promo, Decimal(params.promo_min), params) is expected
 
 
-# Hypothesis: проверка формулы итоговой суммы
 prices = st.decimals(
     min_value=Decimal("1.00"),
     max_value=Decimal("5000.00"),
@@ -165,44 +77,19 @@ prices = st.decimals(
     allow_nan=False,
     allow_infinity=False,
 )
-
-qtys = st.integers(
-    min_value=1,
-    max_value=10,
-)
+qtys = st.integers(min_value=1, max_value=10)
 
 
-@settings(
-    max_examples=200,
-    derandomize=True,
-)
-@given(
-    price=prices,
-    qty=qtys,
-)
+@settings(max_examples=200, derandomize=True)
+@given(price=prices, qty=qtys)
 def test_total_consistency_property(params, price, qty):
-    lines = [
-        Line(
-            book_id=1,
-            price=price,
-            qty=qty,
-        )
-    ]
-
-    quote = pricing.calculate(
-        lines,
-        params,
-        delivery="courier",
-    )
-
-    assert quote.total == (quote.subtotal - quote.discount + quote.delivery_cost)
+    qty = min(qty, params.max_qty)
+    lines = [Line(book_id=1, price=price, qty=qty)]
+    quote = pricing.calculate(lines, params, delivery="courier")
+    assert quote.total == quote.subtotal - quote.discount + quote.delivery_cost
 
 
 @pytest.mark.tc("TC-004")
-@pytest.mark.xfail(
-    strict=True,
-    reason="Issue #2: скидка после промокода превышает MAX_DISCOUNT_PCT",
-)
 @settings(max_examples=200, derandomize=True)
 @given(
     loyalty=st.sampled_from(["none", "silver", "gold"]),
@@ -210,14 +97,5 @@ def test_total_consistency_property(params, price, qty):
     promo=st.booleans(),
 )
 def test_discount_never_exceeds_maximum(params, loyalty, count, promo):
-    """
-    R-09: итоговая скидка не может быть больше установленного максимума.
-    """
-    result = pricing.discount_percent(
-        loyalty=loyalty,
-        count=count,
-        promo=promo,
-        params=params,
-    )
-
+    result = pricing.discount_percent(loyalty, count, promo, params)
     assert 0 <= result <= params.max_discount_pct

@@ -99,7 +99,9 @@ class Shop:
     def _lines(self, items: Sequence[ItemRequest]) -> list[OrderLine]:
         lines = []
         for item in items:
-            book = self.catalog.books[item.book_id]
+            book = self.catalog.find(item.book_id)
+            if book is None:
+                raise BookNotFound(item.book_id)
             lines.append(OrderLine(book.id, book.title, book.price, item.qty))
         return lines
 
@@ -203,7 +205,7 @@ class Shop:
         order = self.get(order_id)
         if order.status in FINAL_STATUSES or order.status is Status.DELIVERED:
             raise InvalidTransition(order.status, "отменить")
-        if order.status is Status.NEW:
+        if order.status in {Status.NEW, Status.PAID}:
             self._release_stock(order)
         return self._move(order, Status.CANCELLED)
 

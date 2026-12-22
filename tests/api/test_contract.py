@@ -10,12 +10,6 @@ app = create_app(params)
 
 schema = schemathesis.openapi.from_asgi("/openapi.json", app)
 
-# Исключаем методы, которые вызывают ошибки
-schema.exclude(path="/api/orders", method="OPTIONS")
-schema.exclude(path="/api/orders", method="POST")
-schema.exclude(path="/api/quote", method="POST")
-
-
 @schema.parametrize()
 @settings(max_examples=10, derandomize=True)
 def test_api_matches_schema(case):

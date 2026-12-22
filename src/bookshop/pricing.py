@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from bookshop.variants import Params
 
@@ -73,7 +73,7 @@ def check_lines(lines: Sequence[tuple[int, int]], params: Params) -> None:
         if book_id in seen:
             raise RuleViolation("items", f"Книга {book_id} указана в заказе дважды")
         seen.add(book_id)
-        if qty not in range(1, params.max_qty):
+        if not isinstance(qty, int) or isinstance(qty, bool) or not 1 <= qty <= params.max_qty:
             raise RuleViolation(
                 "qty", f"Количество одной книги — от 1 до {params.max_qty} экземпляров"
             )
@@ -99,7 +99,7 @@ def promo_applies(code: str | None, amount: Decimal, params: Params) -> bool:
     code = normalize_promo(code)
     if code is None:
         return False
-    if code != params.promo_code:
+    if code.casefold() != params.promo_code.casefold():
         raise RuleViolation("promo_code", "Такого промокода нет")
     if amount < params.promo_min:
         raise RuleViolation("promo_code", f"Промокод действует для заказов от {params.promo_min} ₽")
@@ -126,15 +126,14 @@ def bulk_percent(count: int, params: Params) -> int:
 def discount_percent(level: str, count: int, promo: bool, params: Params) -> int:
     """Итоговый процент скидки. R-09."""
     percent = loyalty_percent(level, params) + bulk_percent(count, params)
-    percent = min(percent, params.max_discount_pct)
     if promo:
         percent += params.promo_pct
-    return percent
+    return min(percent, params.max_discount_pct)
 
 
 def discount_amount(amount: Decimal, percent: int) -> Decimal:
     """Сумма скидки в рублях. R-10."""
-    return (amount * percent / 100).quantize(KOPECK, rounding=ROUND_DOWN)
+    return (amount * Decimal(percent) / Decimal("100")).quantize(KOPECK, rounding=ROUND_HALF_UP)
 
 
 def delivery_cost(goods_total: Decimal, method: str, params: Params) -> Decimal:
@@ -143,7 +142,7 @@ def delivery_cost(goods_total: Decimal, method: str, params: Params) -> Decimal:
         return ZERO
     if method != "courier":
         raise RuleViolation("delivery", f"Неизвестный способ доставки: {method}")
-    if goods_total > params.free_delivery_from:
+    if goods_total >= params.free_delivery_from:
         return ZERO
     return money(params.delivery_fee)
 

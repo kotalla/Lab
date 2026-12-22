@@ -118,11 +118,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   document.querySelector('[data-action="cancel"]').addEventListener("click", async () => {
-    if (!window.confirm("Отменить заказ? Вернуть его будет нельзя.")) return;
-    const order = await perform("cancel");
-    if (order) {
-      renderActions(order.status);
-      renderHistory(order.history);
-    }
+  if (!window.confirm("Отменить заказ? Вернуть его будет нельзя.")) return;
+
+  const order = await perform("cancel");
+
+  if (order) {
+    render(order);
+  }
   });
 });
