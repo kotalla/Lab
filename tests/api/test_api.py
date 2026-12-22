@@ -31,8 +31,7 @@ def test_get_specific_book(client):
 
 
 def test_create_order_and_check_stock(client):
-    """Создание заказа и проверка побочного эффекта (остаток). Эндпоинты: POST /api/orders, GET /api/books/1"""
-    # Запоминаем остаток до заказа
+    
     stock_before = client.get("/api/books/1").json()["stock"]
 
     body = {"customer": CUSTOMER, "items": [{"book_id": 1, "qty": 2}]}
@@ -155,7 +154,6 @@ def test_create_order_with_zero_qty(client):
 
 @pytest.mark.negative
 def test_pay_already_paid_order(client):
-    """Повторная оплата уже оплаченного заказа (запрещенный переход). Эндпоинт: POST /api/orders/{id}/pay"""
     order_resp = client.post(
         "/api/orders", json={"customer": CUSTOMER, "items": [{"book_id": 1, "qty": 1}]}
     )
@@ -168,7 +166,6 @@ def test_pay_already_paid_order(client):
 
 @pytest.mark.negative
 def test_cancel_delivered_order(client):
-    """Отмена уже доставленного заказа (запрещенный переход). Эндпоинт: POST /api/orders/{id}/cancel"""
     order_resp = client.post(
         "/api/orders", json={"customer": CUSTOMER, "items": [{"book_id": 1, "qty": 1}]}
     )
